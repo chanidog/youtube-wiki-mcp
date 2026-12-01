@@ -253,5 +253,16 @@ def get_wiki_pages(video_id: str) -> list:
         conn.close()
 
 
+def delete_video(video_id: str) -> None:
+    conn = _connect()
+    try:
+        conn.execute("DELETE FROM chunks WHERE video_id = ?", (video_id,))
+        conn.execute("DELETE FROM wiki_pages WHERE video_id = ?", (video_id,))
+        conn.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def has_wiki(video_id: str) -> bool:
     return get_wiki_toc(video_id) is not None

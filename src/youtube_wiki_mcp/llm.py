@@ -1,4 +1,6 @@
 import os
+import sqlite3
+import time
 import uuid
 
 import httpx
@@ -31,18 +33,35 @@ def _headers() -> dict:
     return h
 
 
+def _request_with_retry(method, url, **kwargs):
+    last_exc = None
+    for attempt in range(3):
+        try:
+            resp = method(url, **kwargs)
+            if resp.status_code < 500 and resp.status_code != 429:
+                return resp
+            last_exc = RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+        except (httpx.TimeoutException, httpx.ConnectError, httpx.ReadError) as e:
+            last_exc = e
+        if attempt < 2:
+            time.sleep(2 ** attempt)
+    if last_exc is not None:
+        raise last_exc
+    return resp
+
+
 def embed(texts: list[str]) -> list[list[float]]:
     if not texts:
         return []
     if not config.GO_KEY:
         raise RuntimeError("OPENCODE_API_KEY is not set")
     url = f"{config.GO_BASE}/embeddings"
-    # batch in chunks of 64
     out: list[list[float]] = []
     bs = 64
     for i in range(0, len(texts), bs):
         batch = texts[i : i + bs]
-        resp = httpx.post(
+        resp = _request_with_retry(
+            httpx.post,
             url,
             headers=_headers(),
             json={"model": config.EMBED_MODEL, "input": batch},
@@ -66,10 +85,22 @@ def chat(messages: list[dict], model: str = None, reasoning_effort: str = None) 
     payload = {"model": model, "messages": messages}
     if reasoning_effort:
         payload["reasoning_effort"] = reasoning_effort
-    resp = httpx.post(url, headers=_headers(), json=payload, timeout=120)
+    resp = _request_with_retry(
+        httpx.post,
+        url,
+        headers=_headers(),
+        json=payload,
+        timeout=120,
+    )
     if resp.status_code == 400 and "reasoning_effort" in resp.text.lower():
         payload.pop("reasoning_effort", None)
-        resp = httpx.post(url, headers=_headers(), json=payload, timeout=120)
+        resp = _request_with_retry(
+            httpx.post,
+            url,
+            headers=_headers(),
+            json=payload,
+            timeout=120,
+        )
     if resp.status_code != 200:
         raise RuntimeError(f"chat failed: {resp.status_code} {resp.text}")
     j = resp.json()

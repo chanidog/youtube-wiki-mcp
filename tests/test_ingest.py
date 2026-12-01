@@ -5,6 +5,59 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from youtube_wiki_mcp import ingest
 
+import threading
+import pytest
+
+
+def test_failed_state_on_no_captions(monkeypatch):
+    import youtube_wiki_mcp.ingest as ing
+    import youtube_wiki_mcp.store as st
+    st.init_db()
+    vid = "nocaps1"
+    st.upsert_video(vid, f"https://www.youtube.com/watch?v={vid}")
+    # make fetch raise "no captions"
+    def boom(v, u=None):
+        raise RuntimeError("no captions available for this video")
+    monkeypatch.setattr(ing, "fetch", boom)
+    try:
+        ing.ensure_indexed(vid)
+    except RuntimeError:
+        pass
+    row = st.get_video(vid)
+    assert row["state"] == "failed"
+    assert "no captions" in (row["error"] or "")
+
+
+def test_concurrent_ingest_dedupes(monkeypatch):
+    import time
+    import threading
+    from unittest.mock import patch
+    import youtube_wiki_mcp.ingest as ing
+    import youtube_wiki_mcp.store as st
+    st.init_db()
+    vid = "concur3"
+    st.delete_video(vid)
+    st.upsert_video(vid, f"https://www.youtube.com/watch?v={vid}")
+    calls = {"n": 0}
+
+    def slow_fetch(v, u=None):
+        calls["n"] += 1
+        time.sleep(0.3)
+        return {"title": "t"}, "00:00:00.000 --> 00:00:02.000\nhello world"
+
+    monkeypatch.setattr(ing, "fetch", slow_fetch)
+    with patch("youtube_wiki_mcp.llm.embed", return_value=[[0.1, 0.2, 0.3, 0.4]]):
+        def worker():
+            ing.ensure_indexed(vid)
+        ts = [threading.Thread(target=worker) for _ in range(2)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+    assert calls["n"] == 1
+    row = st.get_video(vid)
+    assert row["state"] == "indexed"
+
 
 def test_normalize_bare_id():
     assert ingest.normalize_video_id("dQw4w9WgXcQ") == "dQw4w9WgXcQ"
