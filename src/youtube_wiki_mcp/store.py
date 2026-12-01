@@ -59,8 +59,22 @@ def init_db() -> None:
                 video_id TEXT PRIMARY KEY,
                 acquired_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS wiki_pages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                parent TEXT,
+                content TEXT NOT NULL,
+                section_order INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_wiki_pages_video ON wiki_pages(video_id);
             """
         )
+        # migrate: add wiki_toc column if missing
+        try:
+            conn.execute("ALTER TABLE videos ADD COLUMN wiki_toc TEXT")
+        except sqlite3.OperationalError:
+            pass
         conn.commit()
     finally:
         conn.close()
@@ -182,11 +196,62 @@ def chunk_count(video_id: str) -> int:
         conn.close()
 
 
-def delete_video(video_id: str) -> None:
+def set_wiki_toc(video_id: str, toc: list) -> None:
     conn = _connect()
     try:
-        conn.execute("DELETE FROM chunks WHERE video_id = ?", (video_id,))
-        conn.execute("DELETE FROM videos WHERE id = ?", (video_id,))
+        conn.execute(
+            "UPDATE videos SET wiki_toc=?, updated_at=? WHERE id=?",
+            (json.dumps(toc), now(), video_id),
+        )
         conn.commit()
     finally:
         conn.close()
+
+
+def get_wiki_toc(video_id: str):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT wiki_toc FROM videos WHERE id = ?", (video_id,)
+        ).fetchone()
+        if row is None or not row["wiki_toc"]:
+            return None
+        return json.loads(row["wiki_toc"])
+    finally:
+        conn.close()
+
+
+def store_wiki_pages(video_id: str, pages: list) -> None:
+    conn = _connect()
+    try:
+        conn.execute("DELETE FROM wiki_pages WHERE video_id = ?", (video_id,))
+        for i, p in enumerate(pages):
+            conn.execute(
+                "INSERT INTO wiki_pages (video_id, title, parent, content, section_order) "
+                "VALUES (?,?,?,?,?)",
+                (video_id, p["title"], p.get("parent"), p["content"], i),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_wiki_pages(video_id: str) -> list:
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT title, parent, content, section_order FROM wiki_pages "
+            "WHERE video_id = ? ORDER BY section_order",
+            (video_id,),
+        ).fetchall()
+        return [
+            {"title": r["title"], "parent": r["parent"], "content": r["content"],
+             "order": r["section_order"]}
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def has_wiki(video_id: str) -> bool:
+    return get_wiki_toc(video_id) is not None

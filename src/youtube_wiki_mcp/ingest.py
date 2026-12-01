@@ -5,6 +5,7 @@ import re
 import sys
 import subprocess
 import tempfile
+import time
 import urllib.parse
 
 from . import config
@@ -222,50 +223,53 @@ def fetch(video_id: str, url: str = None) -> tuple:
     return info, vtt_text
 
 
+def _index_locked(video_id: str, url: str = None) -> dict:
+    """Assumes caller holds store.video_lock(video_id)."""
+    row = store.get_video(video_id)
+    if row is None:
+        store.upsert_video(video_id, url or f"https://www.youtube.com/watch?v={video_id}")
+        row = store.get_video(video_id)
+    state = row["state"]
+    if state == "indexed" or state == "wiki_ready":
+        return store.get_video(video_id)
+    if state == "fetching":
+        for _ in range(60):
+            time.sleep(1)
+            row = store.get_video(video_id)
+            if row["state"] in ("indexed", "wiki_ready", "failed"):
+                break
+        if row["state"] in ("indexed", "wiki_ready"):
+            return store.get_video(video_id)
+        if row["state"] == "failed":
+            raise RuntimeError(row["error"] or "ingestion failed")
+    if state == "failed":
+        store.set_state(video_id, "new", None)
+    store.set_state(video_id, "fetching")
+    try:
+        info, vtt_text = fetch(video_id, url)
+        cues = clean_vtt(vtt_text)
+        if not cues:
+            raise RuntimeError("no captions available for this video")
+        chunks = chunk_cues(video_id, cues)
+        if not chunks:
+            raise RuntimeError("no captions available for this video")
+        from . import llm
+
+        embeddings = llm.embed([c["text"] for c in chunks])
+        title = info.get("title")
+        duration = info.get("duration")
+        chapters = info.get("chapters")
+        store.update_metadata(video_id, title, duration, chapters)
+        store.store_index(video_id, chunks, embeddings)
+        store.set_state(video_id, "indexed")
+    except Exception as e:
+        store.set_state(video_id, "failed", str(e))
+        raise
+    return store.get_video(video_id)
+
+
 def ensure_indexed(video_id: str, url: str = None) -> dict:
     """Idempotent, lock-guarded ingestion. Returns video row (state indexed)."""
     lock = store.video_lock(video_id)
     with lock:
-        row = store.get_video(video_id)
-        if row is None:
-            store.upsert_video(video_id, url or f"https://www.youtube.com/watch?v={video_id}")
-            row = store.get_video(video_id)
-        state = row["state"]
-        if state == "indexed":
-            return store.get_video(video_id)
-        if state == "fetching":
-            # wait for other (shouldn't happen in-process, but be safe)
-            for _ in range(60):
-                time.sleep(1)
-                row = store.get_video(video_id)
-                if row["state"] in ("indexed", "failed"):
-                    break
-            if row["state"] == "indexed":
-                return store.get_video(video_id)
-            if row["state"] == "failed":
-                raise RuntimeError(row["error"] or "ingestion failed")
-        if state == "failed":
-            store.set_state(video_id, "new", None)
-        store.set_state(video_id, "fetching")
-        try:
-            info, vtt_text = fetch(video_id, url)
-            cues = clean_vtt(vtt_text)
-            if not cues:
-                raise RuntimeError("no captions available for this video")
-            chunks = chunk_cues(video_id, cues)
-            if not chunks:
-                raise RuntimeError("no captions available for this video")
-            # embed
-            from . import llm
-
-            embeddings = llm.embed([c["text"] for c in chunks])
-            title = info.get("title")
-            duration = info.get("duration")
-            chapters = info.get("chapters")
-            store.update_metadata(video_id, title, duration, chapters)
-            store.store_index(video_id, chunks, embeddings)
-            store.set_state(video_id, "indexed")
-        except Exception as e:
-            store.set_state(video_id, "failed", str(e))
-            raise
-        return store.get_video(video_id)
+        return _index_locked(video_id, url)

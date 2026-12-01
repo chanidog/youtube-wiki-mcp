@@ -45,7 +45,7 @@ def ingest_embed(text: str) -> list[float]:
 
 def answer(video_id: str, question: str) -> dict:
     store_row = store.get_video(video_id)
-    if store_row is None or store_row["state"] != "indexed":
+    if store_row is None or store_row["state"] not in ("indexed", "wiki_ready", "wiki_generating"):
         # ensure indexed
         from . import ingest as ing
 

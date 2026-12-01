@@ -47,13 +47,19 @@ Or via CLI: `opencode mcp add youtube-wiki --command /path/to/.venv/bin/youtube-
 ## Tools
 
 - `ask_wiki_question(video_url_or_id, question)` — answer grounded in the transcript, with `&t=` links and evidence chunks.
-- `ask_question(...)` — alias for the above.
+- `read_wiki_structure(video_url_or_id, refresh=False)` — generated table of contents (with glossary).
+- `read_wiki_contents(video_url_or_id, section=None, refresh=False)` — generated wiki pages, optionally a single section.
+- `ask_question(...)` — alias for `ask_wiki_question`.
 
 ## Usage
 
 Ask about any public YouTube video with captions:
 
 > Using youtube-wiki, what is https://www.youtube.com/watch?v=dQw4w9WgXcQ about?
+
+Browse the generated wiki:
+
+> Read the wiki structure for https://www.youtube.com/watch?v=dQw4w9WgXcQ, then show the "Glossary" page.
 
 ## Tests
 
