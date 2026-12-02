@@ -131,7 +131,7 @@ def generate_page(video_id: str, section: dict, chunks: list) -> str:
             "content": (
                 "You write a Markdown wiki page for a YouTube video section. "
                 "Use only the provided transcript excerpts. Cite claims with deep links "
-                "of the form https://www.youtube.com/watch?v=ID&t=seconds. "
+                f"of the form https://www.youtube.com/watch?v={video_id}&t=seconds. "
                 "Format: a short intro paragraph, then bullet points or subsections. "
                 "End with a 'Sources' list of cited timestamps."
             ),
@@ -148,7 +148,7 @@ def generate_page(video_id: str, section: dict, chunks: list) -> str:
         },
     ]
     text, usage = llm.chat(messages)
-    return text.strip()
+    return text.strip().replace("watch?v=ID&", f"watch?v={video_id}&")
 
 
 def ensure_wiki(video_id: str, url: str = None, refresh: bool = False,

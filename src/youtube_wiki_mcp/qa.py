@@ -68,8 +68,8 @@ def answer(video_id: str, question: str) -> dict:
             "content": (
                 "You answer questions about a YouTube video using only the provided "
                 "transcript excerpts. Cite sources using [t=seconds] deep links "
-                "(e.g. https://www.youtube.com/watch?v=ID&t=12). If the answer is not "
-                "in the excerpts, say you cannot answer from the transcript."
+                f"(e.g. https://www.youtube.com/watch?v={video_id}&t=12). If the answer "
+                "is not in the excerpts, say you cannot answer from the transcript."
             ),
         },
         {
@@ -80,5 +80,5 @@ def answer(video_id: str, question: str) -> dict:
     from . import llm
 
     text, usage = llm.chat(messages)
-    # build deep links in answer already from model; ensure evidence urls
+    text = text.replace("watch?v=ID&", f"watch?v={video_id}&")
     return {"answer": text, "evidence": chunks, "usage": usage}

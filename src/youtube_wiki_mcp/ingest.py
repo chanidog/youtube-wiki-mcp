@@ -86,22 +86,24 @@ def parse_vtt(text: str) -> list:
 
 
 def dedup_incremental(cues: list) -> list:
+    """Merge rolling auto-caption windows by longest suffix/prefix overlap."""
     out = []
-    prev = ""
+    acc = ""
     for start, end, text in cues:
         text = text.strip()
         if not text:
             continue
-        if prev and text.startswith(prev):
-            new_part = text[len(prev):].strip()
-            if new_part:
-                out.append((start, end, new_part))
-            prev = text
-        elif prev and prev.startswith(text):
-            continue
-        else:
-            out.append((start, end, text))
-            prev = text
+        tail = acc[-200:]
+        max_k = min(len(tail), len(text))
+        overlap = 0
+        for k in range(max_k, 0, -1):
+            if tail.endswith(text[:k]):
+                overlap = k
+                break
+        new_part = text[overlap:].strip()
+        if new_part:
+            out.append((start, end, new_part))
+            acc = (acc + " " + new_part).strip()
     return out
 
 
