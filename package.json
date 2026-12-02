@@ -15,7 +15,8 @@
     "build": "vp pack",
     "dev": "vp pack --watch",
     "test": "vp test run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "vp check && vp test run && vp pack"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
