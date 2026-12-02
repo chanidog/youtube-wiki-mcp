@@ -3,9 +3,7 @@
     "servers": {
       "youtube-wiki": {
         "type": "local",
-        "command": [
-          ".venv/bin/youtube-wiki-mcp"
-        ]
+        "command": ["npx", "-y", "."]
       }
     }
   }

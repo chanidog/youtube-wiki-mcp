@@ -1,10 +1,12 @@
+node_modules/
+dist/
+*.tgz
+coverage/
 .venv/
 __pycache__/
 *.pyc
-*.db
-*.db-wal
-*.db-shm
 .pytest_cache/
-tmp/
 *.egg-info/
-src/*.egg-info/
+tmp/
+*.log
+.vitest/
