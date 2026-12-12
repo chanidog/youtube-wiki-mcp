@@ -1,8 +1,27 @@
 {
   "name": "youtube-wiki-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local MCP server: wiki + Q&A over a YouTube video's transcript",
+  "keywords": [
+    "bm25",
+    "mcp",
+    "model-context-protocol",
+    "rag",
+    "transcript",
+    "typescript",
+    "wiki",
+    "youtube"
+  ],
+  "homepage": "https://github.com/chanidog/youtube-wiki-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/chanidog/youtube-wiki-mcp/issues"
+  },
   "license": "MIT",
+  "author": "Ron Tristan Heradora <rontristsn@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chanidog/youtube-wiki-mcp.git"
+  },
   "bin": {
     "youtube-wiki-mcp": "dist/index.js"
   },
